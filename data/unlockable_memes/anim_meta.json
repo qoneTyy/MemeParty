@@ -1,0 +1,30 @@
+{
+  "meme_r1": {
+    "frames": 34,
+    "fps": 12.5
+  },
+  "meme_r2": {
+    "frames": 30,
+    "fps": 8.3
+  },
+  "meme_r3": {
+    "frames": 38,
+    "fps": 12.5
+  },
+  "meme_r4": {
+    "frames": 21,
+    "fps": 25.0
+  },
+  "meme_r5": {
+    "frames": 33,
+    "fps": 20.0
+  },
+  "meme_r6": {
+    "frames": 33,
+    "fps": 16.7
+  },
+  "meme_r7": {
+    "frames": 17,
+    "fps": 10.0
+  }
+}
