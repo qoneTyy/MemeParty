@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Meme Party Online</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://w3.org' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🃏</text></svg>" />
+  <link rel="stylesheet" href="style.css?v=2" />
+  <script src="supabase.js"></script>
+</head>
+<body>
+  <!-- 1. ЭКРАН ВХОДА -->
+  <section id="screen-auth" class="screen active">
+    <div class="auth-wrapper">
+      <div class="brand-badge">ONLINE PARTY GAME</div>
+      <h1 class="logo-title">MEME PARTY</h1>
+      <p class="subtitle">Сражайся мемами с друзьями в реальном времени</p>
+      
+      <div class="auth-form">
+        <input id="auth-login" type="text" placeholder="Ваш игровой никнейм" autocomplete="username" />
+        <input id="auth-pass" type="password" placeholder="Пароль (от 6 символов)" autocomplete="current-password" />
+        <button id="btn-login" class="btn btn-primary btn-lg">ВОЙТИ В ИГРУ</button>
+        <button id="btn-register" class="btn btn-ghost">Создать новый аккаунт</button>
+        <p id="auth-msg" class="status-msg"></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. ГЛАВНЫЙ ИГРОВОЙ ХАБ -->
+  <section id="screen-menu" class="screen">
+    <header class="hud-header">
+      <div class="hud-left">
+        <div class="avatar-circle">😎</div>
+        <span id="hud-username" class="hud-name">Игрок</span>
+      </div>
+      <div class="hud-right">
+        <div class="currency-pill coin-pill" style="display:inline-flex;align-items:center;gap:6px;"><svg width="16" height="16" viewBox="0 0 24 24" fill="#ffd166" stroke="#b45309" stroke-width="2"><circle cx="12" cy="12" r="9"/><text x="12" y="16" font-size="11" font-weight="bold" text-anchor="middle" fill="#78350f" stroke="none">M</text></svg><span id="hud-coins">0</span></div>
+        <div class="currency-pill gem-pill">💎 <span id="hud-gems">0</span></div>
+        <button id="btn-logout" class="btn-icon" title="Выйти">🚪</button>
+      </div>
+    </header>
+
+    <main class="hub-content">
+      <!-- ВКЛАДКА 1: ИГРАТЬ (Две крупные карточки режимов рядом) -->
+      <div id="tab-play" class="tab-pane active">
+        <div class="play-modes-grid">
+          <!-- Карточка Хоста -->
+          <div class="mode-card mode-host">
+            <div class="mode-tag">ДЛЯ КОМПАНИИ 2–6 ЧЕЛ.</div>
+            <h2>Создать стол</h2>
+            <p>Откройте комнату и передайте друзьям 5-значный код доступа.</p>
+            <button id="btn-create-room" class="btn btn-success btn-lg">ОТКРЫТЬ КОМНАТУ</button>
+            <div id="host-code-box" class="code-banner hidden"></div>
+            <div id="host-players-list" class="players-box hidden"></div>
+            <button id="btn-start-match" class="btn btn-primary btn-lg hidden">НАЧАТЬ МАТЧ</button>
+          </div>
+
+          <!-- Карточка Подключения -->
+          <div class="mode-card mode-join">
+            <div class="mode-tag">БЫСТРЫЙ ВХОД</div>
+            <h2>Присоединиться</h2>
+            <p>Введите код комнаты, который создал организатор игры:</p>
+            <div class="join-box">
+              <input id="join-code-input" type="text" maxlength="6" placeholder="КОД (напр. K9X2A)" class="code-input" />
+              <button id="btn-join-room" class="btn btn-primary btn-lg">ВОЙТИ ЗА СТОЛ</button>
+            </div>
+            <p id="join-status" class="status-msg"></p>
+            <div id="join-players-list" class="players-box hidden"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ВКЛАДКА 2: ИНВЕНТАРЬ -->
+      <div id="tab-inventory" class="tab-pane">
+        <div class="section-header">
+          <h2>Моя коллекция</h2>
+          <div class="segmented-control">
+            <button id="sub-memes" class="seg-btn active">Выбитые мемы</button>
+            <button id="sub-backs" class="seg-btn">Рубашки карт</button>
+          </div>
+        </div>
+        <div id="backs-controls" class="equipped-bar hidden">
+          <span id="current-back-label">Надета: default</span>
+          <button id="btn-equip-default" class="btn btn-secondary btn-sm">Сбросить на стандартную</button>
+        </div>
+        <div id="inventory-grid" class="cards-grid"></div>
+      </div>
+
+      <!-- ВКЛАДКА 3: МАГАЗИН КЕЙСОВ -->
+      <div id="tab-shop" class="tab-pane">
+        <div class="section-header">
+          <h2>Магазин кейсов</h2>
+          <span class="drop-rates-badge">Шансы мемов: Эпик 75% • Легенда 20% • Рарка 5%</span>
+        </div>
+        <p id="shop-status" class="status-msg"></p>
+        <div id="cases-list" class="cases-grid"></div>
+      </div>
+    </main>
+
+    <!-- НИЖНЯЯ ИГРОВАЯ ПАНЕЛЬ НАВИГАЦИИ -->
+    <nav class="bottom-dock">
+      <button class="dock-btn active" data-tab="play">
+        <span class="dock-icon">🎮</span>
+        <span>ИГРАТЬ</span>
+      </button>
+      <button class="dock-btn" data-tab="inventory">
+        <span class="dock-icon">🎒</span>
+        <span>ИНВЕНТАРЬ</span>
+      </button>
+      <button class="dock-btn" data-tab="shop">
+        <span class="dock-icon">🎁</span>
+        <span>КЕЙСЫ</span>
+      </button>
+    </nav>
+  </section>
+
+  <!-- 3. ИГРОВОЙ СТОЛ -->
+  <section id="screen-table" class="screen">
+    <div class="table-top">
+      <div id="table-scoreboard" class="score-box">СЧЁТ:</div>
+      <div id="table-phase" class="phase-pill">Загрузка раунда...</div>
+      <div class="table-actions">
+        <button id="btn-next-round" class="btn btn-success btn-sm hidden">Дальше</button>
+        <button id="btn-leave-table" class="btn btn-danger btn-sm">Выйти</button>
+      </div>
+    </div>
+
+    <div class="table-center">
+      <div class="situation-card">
+        <div id="situation-text">Загрузка ситуации...</div>
+      </div>
+      <div id="table-cards-zone" class="table-cards-row"></div>
+    </div>
+
+    <div id="player-hand-zone" class="hand-row"></div>
+  </section>
+
+  <!-- МОДАЛЬНОЕ ОКНО РУЛЕТКИ CS -->
+  <div id="roulette-modal" class="modal-overlay hidden">
+    <div class="roulette-box">
+      <h2 id="roulette-header">ОТКРЫТИЕ КЕЙСА...</h2>
+      <div id="roulette-viewport" class="roulette-viewport">
+        <div id="roulette-strip" class="roulette-strip"></div>
+        <div class="roulette-pin"></div>
+      </div>
+      <div id="roulette-showcase" class="showcase-area hidden"></div>
+      <p id="roulette-result" class="status-msg">Крутим рулетку...</p>
+      <button id="btn-close-roulette" class="btn btn-success btn-lg hidden">ЗАБРАТЬ В КОЛЛЕКЦИЮ</button>
+    </div>
+  </div>
+
+  <script src="app.js?v=2"></script>
+</body>
+</html>
