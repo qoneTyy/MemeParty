@@ -397,13 +397,92 @@ input:focus { border-color: var(--blue); }
 .roulette-pin { position: absolute; top: 0; bottom: 0; left: 50%; width: 4px; background: var(--red); transform: translateX(-50%); z-index: 5; }
 
 @media (max-width: 768px) {
-  #screen-table.active { padding: 8px 8px 62px; }
+  /* Экран входа */
+  #screen-auth.active {
+    padding: 16px;
+  }
+  .auth-wrapper {
+    padding: 24px 18px;
+    border-radius: 20px;
+  }
+  .logo-title { font-size: 30px; }
+
+  /* Верхний HUD */
+  .hud-header {
+    padding: 10px 12px;
+    gap: 6px;
+  }
+  .avatar-circle { width: 34px; height: 34px; font-size: 18px; }
+  .hud-name { font-size: 14px; max-width: 95px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .currency-pill { padding: 5px 9px; font-size: 13px; border-radius: 10px; }
+
+  /* Главный хаб и карточки режимов в 1 колонку */
+  .hub-content {
+    padding: 14px 12px calc(92px + env(safe-area-inset-bottom));
+  }
+  .play-modes-grid {
+    grid-template-columns: 1fr;
+    gap: 14px;
+    margin-top: 2px;
+  }
+  .mode-card {
+    padding: 18px 16px;
+    border-radius: 18px;
+    gap: 10px;
+  }
+  .mode-card h2 { font-size: 20px; }
+  .mode-card p { font-size: 13px; }
+  .btn-lg { padding: 14px 16px; font-size: 15px; }
+  .code-input { font-size: 18px; padding: 12px; }
+  .code-banner { font-size: 18px; padding: 12px; }
+
+  /* Инвентарь и магазин кейсов */
+  .section-header h2 { font-size: 20px; }
+  .cases-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .case-card { padding: 16px; }
+  .cards-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+    justify-items: center;
+  }
+  .cards-grid .meme-card {
+    width: 100%;
+    max-width: 165px;
+    height: 210px;
+  }
+
+  /* Нижняя панель навигации */
+  .bottom-dock {
+    height: calc(68px + env(safe-area-inset-bottom));
+    padding: 6px 10px calc(6px + env(safe-area-inset-bottom));
+    gap: 8px;
+  }
+  .dock-btn { font-size: 10px; }
+  .dock-icon { font-size: 19px; }
+
+  /* Рулетка на мобильном */
+  .roulette-box { padding: 18px 12px; }
+  .roulette-box h2 { font-size: 18px; text-align: center; }
+
+  /* Игровой стол */
+  #screen-table.active { padding: 8px 8px calc(12px + env(safe-area-inset-bottom)); }
   .phase-pill { font-size: 12px; padding: 6px 8px; }
   .score-box { font-size: 11px; padding: 5px 8px; }
-  .table-center { flex-direction: column; justify-content: flex-start; gap: 6px; }
-  .situation-card { width: 100%; height: auto; min-height: 48px; max-height: 74px; padding: 8px 12px; font-size: 13px; border-radius: 12px; }
-  .table-cards-row .meme-card { width: 84px; height: 118px; border-width: 3px; padding: 4px; }
-  .hand-row { justify-content: flex-start; }
-  .hand-row .meme-card { width: 92px; height: 128px; border-width: 3px; border-radius: 10px; padding: 5px; }
+  .table-center { flex-direction: column; justify-content: flex-start; gap: 8px; }
+  .situation-card {
+    width: 100%;
+    height: auto;
+    min-height: 54px;
+    max-height: 90px;
+    padding: 10px 12px;
+    font-size: 14px;
+    border-radius: 14px;
+  }
+  .table-cards-row .meme-card { width: 88px; height: 122px; border-width: 3px; padding: 4px; }
+  .hand-row { justify-content: flex-start; padding-bottom: 4px; }
+  .hand-row .meme-card { width: 96px; height: 134px; border-width: 3px; border-radius: 12px; padding: 5px; }
   .meme-card:hover { transform: none; }
 }
