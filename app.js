@@ -65,7 +65,7 @@ async function handleAuth(isRegister) {
     } catch (_) {
       await databases.createDocument(DB_ID, COL_PROFILES, user.$id, {
         username: login,
-        coins: 500,
+        coins: 20,
         gems: 0,
         equipped_card_back: "default"
       });
