@@ -1,11 +1,13 @@
 const { Client, Account, Databases, ID, Query } = Appwrite;
 
-const APPWRITE_ENDPOINT = "https://fra.cloud.appwrite.io/v1";
+const APPWRITE_ENDPOINT = "https://" + "fra.cloud.appwrite.io/v1";
 const APPWRITE_PROJECT  = "6b309ea50015c407606e";
 const DB_ID             = "6b30a17b002621413ae5";
 const COL_PROFILES      = "6b30a18d001e5d40f47d";
 const COL_INVENTORY     = "6b30a3d80008289e03aa";
 const COL_EVENTS        = "6b30a55f001bdee05e20";
+
+const START_COINS       = 100;
 
 const client = new Client()
   .setEndpoint(APPWRITE_ENDPOINT)
@@ -34,38 +36,99 @@ function showScreen(id) {
   document.getElementById(id).classList.add("active");
 }
 
+async function checkEmailVerificationRedirect() {
+  const params = new URLSearchParams(window.location.search);
+  const userId = params.get("userId");
+  const secret = params.get("secret");
+  if (!userId || !secret) return;
+
+  const msg = document.getElementById("auth-msg");
+  msg.textContent = "Подтверждаем вашу почту...";
+  try {
+    await account.updateVerification(userId, secret);
+    msg.style.color = "#06d6a0";
+    msg.textContent = "Почта успешно подтверждена! Теперь введите пароль и нажмите «Войти в игру».";
+  } catch (err) {
+    msg.textContent = "Ошибка подтверждения: " + (err.message || err);
+  } finally {
+    window.history.replaceState({}, document.title, window.location.pathname);
+  }
+}
+checkEmailVerificationRedirect();
+
 async function handleAuth(isRegister) {
+  const email = document.getElementById("auth-email").value.trim();
   const login = document.getElementById("auth-login").value.trim();
   const password = document.getElementById("auth-pass").value;
   const msg = document.getElementById("auth-msg");
   const btnLogin = document.getElementById("btn-login");
   const btnReg = document.getElementById("btn-register");
+  const btnResend = document.getElementById("btn-resend-verif");
 
-  if (login.length < 3 || password.length < 8) {
-    msg.textContent = "Логин от 3 символов, пароль от 8 символов";
+  msg.style.color = "#ffd166";
+  btnResend.classList.add("hidden");
+
+  if (!email.includes("@") || !email.includes(".")) {
+    msg.textContent = "Введите корректную электронную почту";
+    return;
+  }
+  if (password.length < 8) {
+    msg.textContent = "Пароль должен быть не короче 8 символов";
+    return;
+  }
+  if (isRegister && login.length < 3) {
+    msg.textContent = "Для регистрации укажите игровой никнейм (от 3 символов)";
     return;
   }
 
   btnLogin.disabled = true;
   btnReg.disabled = true;
   msg.textContent = "Подключение к облаку...";
-  const fakeEmail = `${login.toLowerCase()}@memeparty.local`;
+
+  const redirectUrl = window.location.origin + window.location.pathname;
 
   try {
     try { await account.deleteSession("current"); } catch (_) {}
 
     if (isRegister) {
-      await account.create(ID.unique(), fakeEmail, password, login);
+      await account.create(ID.unique(), email, password, login);
+      await account.createEmailPasswordSession(email, password);
+      await account.createVerification(redirectUrl);
+      try { await account.deleteSession("current"); } catch (_) {}
+
+      msg.style.color = "#06d6a0";
+      msg.textContent = "Аккаунт создан! Мы отправили письмо на " + email + ". Перейдите по ссылке в письме (проверьте Спам), затем войдите.";
+      return;
     }
-    await account.createEmailPasswordSession(fakeEmail, password);
+
+    await account.createEmailPasswordSession(email, password);
     const user = await account.get();
 
+    if (!user.emailVerification) {
+      btnResend.classList.remove("hidden");
+      btnResend.onclick = async () => {
+        btnResend.disabled = true;
+        try {
+          await account.createVerification(redirectUrl);
+          msg.style.color = "#06d6a0";
+          msg.textContent = "Письмо отправлено повторно на " + email + "!";
+        } catch (e) {
+          msg.textContent = "Ошибка отправки: " + (e.message || e);
+        } finally {
+          btnResend.disabled = false;
+        }
+      };
+      msg.textContent = "Ваша почта ещё не подтверждена! Откройте письмо и перейдите по ссылке.";
+      return;
+    }
+
+    const displayName = user.name || login || email.split("@")[0];
     try {
       await databases.getDocument(DB_ID, COL_PROFILES, user.$id);
     } catch (_) {
       await databases.createDocument(DB_ID, COL_PROFILES, user.$id, {
-        username: login,
-        coins: 20,
+        username: displayName,
+        coins: START_COINS,
         gems: 0,
         equipped_card_back: "default"
       });
