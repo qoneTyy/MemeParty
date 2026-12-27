@@ -7,7 +7,7 @@ const COL_PROFILES      = "6b30a18d001e5d40f47d";
 const COL_INVENTORY     = "6b30a3d80008289e03aa";
 const COL_EVENTS        = "6b30a55f001bdee05e20";
 
-const START_COINS       = 100;
+const START_COINS       = 20;
 
 const client = new Client()
   .setEndpoint(APPWRITE_ENDPOINT)
