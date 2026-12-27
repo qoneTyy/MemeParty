@@ -1,6 +1,6 @@
 const { Client, Account, Databases, ID, Query } = Appwrite;
 
-const APPWRITE_ENDPOINT = "https://appwrite.io";
+const APPWRITE_ENDPOINT = "https://fra.cloud.appwrite.io/v1";
 const APPWRITE_PROJECT  = "6b309ea50015c407606e";
 const DB_ID             = "6b30a17b002621413ae5";
 const COL_PROFILES      = "6b30a18d001e5d40f47d";
