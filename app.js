@@ -1,17 +1,18 @@
-// ВСТАВЬТЕ ВАШИ КЛЮЧИ ИЗ SUPABASE (Project Settings -> API)
-const SUPABASE_URL = "https://elqyusbezthskgvkwips.supabase.co";
-const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVscXl1c2JlenRoc2tndmt3aXBzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgzMTAyNzMsImV4cCI6MjExMzg4NjI3M30.6mgoBBQbJnCG6x70OhDLVoL3JmGfmf_T_pFuNMaNm0o";
+const { Client, Account, Databases, ID, Query } = Appwrite;
 
-const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
-  auth: {
-    flowType: "implicit",
-    detectSessionInUrl: false,
-    persistSession: false,
-    lock: (_name, _acquireTimeout, fn) => fn()
-  }
-});
+const APPWRITE_ENDPOINT = "https://appwrite.io";
+const APPWRITE_PROJECT  = "6b309ea50015c407606e";
+const DB_ID             = "6b30a17b002621413ae5";
+const COL_PROFILES      = "6b30a18d001e5d40f47d";
+const COL_INVENTORY     = "6b30a3d80008289e03aa";
+const COL_EVENTS        = "6b30a55f001bdee05e20";
 
+const client = new Client()
+  .setEndpoint(APPWRITE_ENDPOINT)
+  .setProject(APPWRITE_PROJECT);
 
+const account = new Account(client);
+const databases = new Databases(client);
 
 let ASSETS = { situations: [], base_memes: [], unlockable_memes: [], card_backs: [] };
 let PROFILE = null;
@@ -37,48 +38,71 @@ async function handleAuth(isRegister) {
   const login = document.getElementById("auth-login").value.trim();
   const password = document.getElementById("auth-pass").value;
   const msg = document.getElementById("auth-msg");
-  if (login.length < 3 || password.length < 6) {
-    msg.textContent = "Логин от 3 символов, пароль от 6 символов";
+  const btnLogin = document.getElementById("btn-login");
+  const btnReg = document.getElementById("btn-register");
+
+  if (login.length < 3 || password.length < 8) {
+    msg.textContent = "Логин от 3 символов, пароль от 8 символов";
     return;
   }
+
+  btnLogin.disabled = true;
+  btnReg.disabled = true;
   msg.textContent = "Подключение к облаку...";
-  const fakeEmail = `${login.toLowerCase()}@gmail.com`;
+  const fakeEmail = `${login.toLowerCase()}@memeparty.local`;
 
   try {
-    const res = isRegister
-      ? await sb.auth.signUp({ email: fakeEmail, password, options: { data: { username: login } } })
-      : await sb.auth.signInWithPassword({ email: fakeEmail, password });
+    try { await account.deleteSession("current"); } catch (_) {}
 
-    if (res.error) {
-      msg.textContent = "Ошибка: " + res.error.message;
-      return;
+    if (isRegister) {
+      await account.create(ID.unique(), fakeEmail, password, login);
     }
+    await account.createEmailPasswordSession(fakeEmail, password);
+    const user = await account.get();
+
+    try {
+      await databases.getDocument(DB_ID, COL_PROFILES, user.$id);
+    } catch (_) {
+      await databases.createDocument(DB_ID, COL_PROFILES, user.$id, {
+        username: login,
+        coins: 500,
+        gems: 0,
+        equipped_card_back: "default"
+      });
+    }
+
     await loadUserData();
+    msg.textContent = "";
     showScreen("screen-menu");
     renderShop();
   } catch (err) {
-    msg.textContent = "Сбой сети: " + err.message;
+    msg.textContent = "Ошибка: " + (err.message || err);
+  } finally {
+    btnLogin.disabled = false;
+    btnReg.disabled = false;
   }
 }
 
 document.getElementById("btn-login").onclick = () => handleAuth(false);
 document.getElementById("btn-register").onclick = () => handleAuth(true);
 document.getElementById("btn-logout").onclick = async () => {
-  await sb.auth.signOut();
+  try { await account.deleteSession("current"); } catch (_) {}
+  if (unsubscribeRoom) { unsubscribeRoom(); unsubscribeRoom = null; }
   showScreen("screen-auth");
 };
-
 async function loadUserData() {
-  const { data: { user } } = await sb.auth.getUser();
+  const user = await account.get();
   if (!user) return;
-  const { data: prof } = await sb.from("profiles").select("*").eq("id", user.id).single();
-  const { data: inv } = await sb.from("user_inventory").select("*");
+  const prof = await databases.getDocument(DB_ID, COL_PROFILES, user.$id);
+  const invRes = await databases.listDocuments(DB_ID, COL_INVENTORY, [
+    Query.equal("user_id", user.$id),
+    Query.limit(500)
+  ]);
   PROFILE = prof;
-  INVENTORY = inv || [];
+  INVENTORY = invRes.documents || [];
   document.getElementById("hud-username").textContent = PROFILE.username;
   document.getElementById("hud-coins").textContent = PROFILE.coins;
   document.getElementById("hud-gems").textContent = PROFILE.gems;
-
 }
 
 document.querySelectorAll(".dock-btn[data-tab]").forEach(btn => {
@@ -107,7 +131,7 @@ document.getElementById("sub-backs").onclick = (e) => {
 };
 
 document.getElementById("btn-equip-default").onclick = async () => {
-  await sb.from("profiles").update({ equipped_card_back: "default" }).eq("id", PROFILE.id);
+  await databases.updateDocument(DB_ID, COL_PROFILES, PROFILE.$id, { equipped_card_back: "default" });
   await loadUserData();
   renderInventory();
 };
@@ -154,7 +178,7 @@ function renderInventory() {
       btn.textContent = isEq ? "Надето" : "Надеть";
       btn.disabled = isEq;
       btn.onclick = async () => {
-        await sb.from("profiles").update({ equipped_card_back: item.item_id }).eq("id", PROFILE.id);
+        await databases.updateDocument(DB_ID, COL_PROFILES, PROFILE.$id, { equipped_card_back: item.item_id });
         await loadUserData();
         renderInventory();
       };
@@ -163,7 +187,6 @@ function renderInventory() {
     grid.appendChild(slot);
   });
 }
-
 function renderShop() {
   const list = document.getElementById("cases-list");
   list.innerHTML = "";
@@ -203,19 +226,31 @@ async function triggerOpenCase(caseObj) {
   const status = document.getElementById("shop-status");
   const won = rollLoot(caseObj);
   if (!won) { status.textContent = "Нет загруженных картинок в этой категории"; return; }
+  if (PROFILE.coins < caseObj.cost) { status.textContent = "Недостаточно монет!"; return; }
 
   status.textContent = "Открываем кейс...";
-  const { data, error } = await sb.rpc("open_case_rpc", {
-    p_cost: caseObj.cost, p_currency: caseObj.curr,
-    p_item_id: won.id, p_category: caseObj.cat, p_rarity: won.rarity
-  });
+  try {
+    const isDuplicate = INVENTORY.some(i => i.item_id === won.id && i.category === caseObj.cat);
+    const refundCoins = isDuplicate ? Math.floor(caseObj.cost * 0.5) : 0;
+    const newCoins = PROFILE.coins - caseObj.cost + refundCoins;
 
-  if (error) {
-    status.textContent = "Ошибка: " + error.message;
-    return;
+    await databases.updateDocument(DB_ID, COL_PROFILES, PROFILE.$id, { coins: newCoins });
+
+    if (!isDuplicate) {
+      await databases.createDocument(DB_ID, COL_INVENTORY, ID.unique(), {
+        user_id: PROFILE.$id,
+        item_id: won.id,
+        category: caseObj.cat,
+        rarity: won.rarity
+      });
+    }
+
+    await loadUserData();
+    status.textContent = "";
+    playRouletteAnimation(caseObj.cat, won, { is_duplicate: isDuplicate, refund_coins: refundCoins });
+  } catch (err) {
+    status.textContent = "Ошибка: " + (err.message || err);
   }
-  await loadUserData();
-  playRouletteAnimation(caseObj.cat, won, data);
 }
 
 function playRouletteAnimation(cat, wonItem, rpcRes) {
@@ -246,21 +281,13 @@ function playRouletteAnimation(cat, wonItem, rpcRes) {
     const div = document.createElement("div");
     div.className = "roulette-item";
     div.style.borderBottomColor = RARITY_COLORS[it.rarity] || "#fff";
-	for (let i = 0; i < 29; i++) {
-		const it = i === winIdx ? wonItem : pool[Math.floor(Math.random() * pool.length)];
-		const div = document.createElement("div");
-		div.className = "roulette-item";
-		div.style.borderBottomColor = RARITY_COLORS[it.rarity] || "#fff";
-		const thumbUrl = `data/thumbs/${it.id}.jpg`;
-		div.innerHTML = `<img src="${thumbUrl}" onerror="this.src='${it.url}'" /><span style="color:${RARITY_COLORS[it.rarity]};font-size:12px;font-weight:700">[${it.rarity.toUpperCase()}]</span>`;
-		frag.appendChild(div);
-	}
-
+    const thumbUrl = `data/thumbs/${it.id}.jpg`;
+    div.innerHTML = `<img src="${thumbUrl}" onerror="this.src='${it.url}'" /><span style="color:${RARITY_COLORS[it.rarity]};font-size:12px;font-weight:700">[${it.rarity.toUpperCase()}]</span>`;
     frag.appendChild(div);
   }
   strip.appendChild(frag);
 
-  const cardStep = 150; // 140px ширина + 10px отступ
+  const cardStep = 150;
   const offset = (Math.random() - 0.5) * 70;
   const targetX = -(winIdx * cardStep + 70 - viewport.clientWidth / 2 + offset);
 
@@ -288,8 +315,8 @@ function playRouletteAnimation(cat, wonItem, rpcRes) {
 document.getElementById("btn-close-roulette").onclick = () => {
   document.getElementById("roulette-modal").classList.add("hidden");
 };
-// --- СЕТЕВОЙ СТОЛ (Supabase Realtime Broadcast) ---
-let roomChannel = null;
+let unsubscribeRoom = null;
+let currentRoomCode = "";
 let myPeerId = "";
 let isHost = false;
 let roomPlayers = {};
@@ -312,42 +339,46 @@ function genRoomCode() {
 }
 
 function joinRealtimeChannel(code, asHost, onConnected) {
-  if (roomChannel) {
-    sb.removeChannel(roomChannel);
-    roomChannel = null;
+  if (unsubscribeRoom) {
+    unsubscribeRoom();
+    unsubscribeRoom = null;
   }
-  myPeerId = PROFILE.id;
+  currentRoomCode = code;
+  myPeerId = PROFILE.$id;
   isHost = asHost;
 
-  roomChannel = sb.channel("room-" + code, {
-    config: { broadcast: { self: true } }
-  });
+  const channelName = `databases.${DB_ID}.collections.${COL_EVENTS}.documents`;
+  unsubscribeRoom = client.subscribe(channelName, response => {
+    if (!response.events.some(e => e.endsWith(".create"))) return;
+    const doc = response.payload;
+    if (doc.room_code !== currentRoomCode) return;
 
-  roomChannel.on("broadcast", { event: "game_msg" }, payload => {
-    const msg = payload.payload;
-    if (isHost) {
-      handleHostMessage(msg.senderId, msg);
-    }
-    handleClientMessage(msg);
-  });
-
-  roomChannel.subscribe(status => {
-    if (status === "SUBSCRIBED") {
-      onConnected();
-    } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
-      alert("Ошибка подключения к каналу комнаты: " + status);
+    try {
+      const msg = JSON.parse(doc.payload);
+      if (isHost) {
+        handleHostMessage(doc.sender_id, msg);
+      }
+      handleClientMessage(msg);
+    } catch (e) {
+      console.error("Ошибка разбора события комнаты:", e);
     }
   });
+
+  setTimeout(() => onConnected(), 300);
 }
 
-function sendMsg(msg) {
-  if (!roomChannel) return;
+async function sendMsg(msg) {
+  if (!currentRoomCode) return;
   msg.senderId = myPeerId;
-  roomChannel.send({
-    type: "broadcast",
-    event: "game_msg",
-    payload: msg
-  });
+  try {
+    await databases.createDocument(DB_ID, COL_EVENTS, ID.unique(), {
+      room_code: currentRoomCode,
+      sender_id: myPeerId,
+      payload: JSON.stringify(msg)
+    });
+  } catch (err) {
+    console.error("Ошибка отправки хода:", err);
+  }
 }
 
 document.getElementById("btn-create-room").onclick = () => {
@@ -395,6 +426,7 @@ document.getElementById("btn-join-room").onclick = () => {
 
 function renderLobbyPlayers(elId) {
   const box = document.getElementById(elId);
+  box.classList.remove("hidden");
   const list = Object.values(roomPlayers);
   box.innerHTML = `<strong>Игроки (${list.length}/6):</strong><br>` + list.map(p => `• ${p.name}`).join("<br>");
 }
@@ -467,6 +499,7 @@ function drawCard(pid) {
   }
   return ASSETS.base_memes[Math.floor(Math.random() * ASSETS.base_memes.length)].id;
 }
+
 function startHostRound() {
   curRound++;
   if (curRound > maxRounds) {
@@ -505,8 +538,7 @@ function startHostRound() {
 
 document.getElementById("btn-next-round").onclick = () => { if (isHost) startHostRound(); };
 document.getElementById("btn-leave-table").onclick = () => location.reload();
-
-function handleClientMessage(msg) {
+async function handleClientMessage(msg) {
   if (msg.type === "LOBBY") {
     roomPlayers = msg.players;
     renderLobbyPlayers(isHost ? "host-players-list" : "join-players-list");
@@ -561,7 +593,12 @@ function handleClientMessage(msg) {
     phase = "OVER";
     document.getElementById("btn-next-round").classList.add("hidden");
     const myPrize = msg.rewards[myPeerId] || 0;
-    if (myPrize > 0) sb.rpc("claim_match_reward", { p_amount: myPrize }).then(() => loadUserData());
+    if (myPrize > 0) {
+      await databases.updateDocument(DB_ID, COL_PROFILES, PROFILE.$id, {
+        coins: PROFILE.coins + myPrize
+      });
+      await loadUserData();
+    }
     document.getElementById("table-phase").textContent = myPrize > 0
       ? `ФИНАЛ! Чемпион: ${msg.ranking[0].name} | Ваша награда: +${myPrize} монет!`
       : `ФИНАЛ! Чемпион: ${msg.ranking[0].name}`;
