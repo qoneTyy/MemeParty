@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Meme Party Online</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://w3.org' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🃏</text></svg>" />
-  <link rel="stylesheet" href="style.css?v=3" />
+  <link rel="stylesheet" href="style.css?v=4" />
 </head>
 <body>
   <!-- 1. ЭКРАН ВХОДА -->
@@ -16,10 +16,12 @@
       <p class="subtitle">Сражайся мемами с друзьями в реальном времени</p>
       
       <div class="auth-form">
-        <input id="auth-login" type="text" placeholder="Ваш игровой никнейм" autocomplete="username" />
+        <input id="auth-email" type="email" placeholder="Электронная почта (для входа и рег.)" autocomplete="email" />
+        <input id="auth-login" type="text" placeholder="Игровой никнейм (только при регистрации)" autocomplete="username" />
         <input id="auth-pass" type="password" placeholder="Пароль (от 8 символов)" autocomplete="current-password" />
         <button id="btn-login" class="btn btn-primary btn-lg">ВОЙТИ В ИГРУ</button>
         <button id="btn-register" class="btn btn-ghost">Создать новый аккаунт</button>
+        <button id="btn-resend-verif" class="btn btn-secondary btn-sm hidden">Отправить письмо повторно</button>
         <p id="auth-msg" class="status-msg"></p>
       </div>
     </div>
@@ -40,10 +42,9 @@
     </header>
 
     <main class="hub-content">
-      <!-- ВКЛАДКА 1: ИГРАТЬ (Две крупные карточки режимов рядом) -->
+      <!-- ВКЛАДКА 1: ИГРАТЬ -->
       <div id="tab-play" class="tab-pane active">
         <div class="play-modes-grid">
-          <!-- Карточка Хоста -->
           <div class="mode-card mode-host">
             <div class="mode-tag">ДЛЯ КОМПАНИИ 2–6 ЧЕЛ.</div>
             <h2>Создать стол</h2>
@@ -54,7 +55,6 @@
             <button id="btn-start-match" class="btn btn-primary btn-lg hidden">НАЧАТЬ МАТЧ</button>
           </div>
 
-          <!-- Карточка Подключения -->
           <div class="mode-card mode-join">
             <div class="mode-tag">БЫСТРЫЙ ВХОД</div>
             <h2>Присоединиться</h2>
@@ -149,7 +149,6 @@
   </div>
 
   <script src="appwrite.js"></script>
-  <script src="app.js?v=5"></script>
-
+  <script src="app.js?v=6"></script>
 </body>
 </html>
