@@ -16,11 +16,16 @@
       <p class="subtitle">Сражайся мемами с друзьями в реальном времени</p>
       
       <div class="auth-form">
-        <input id="auth-email" type="email" placeholder="Электронная почта (для входа и рег.)" autocomplete="email" />
-        <input id="auth-login" type="text" placeholder="Игровой никнейм (только при регистрации)" autocomplete="username" />
+        <div class="segmented-control" style="width:100%; margin-bottom:4px;">
+          <button id="tab-auth-login" type="button" class="seg-btn active" style="flex:1;">Вход</button>
+          <button id="tab-auth-reg" type="button" class="seg-btn" style="flex:1;">Регистрация</button>
+        </div>
+
+        <input id="auth-email" type="email" placeholder="Электронная почта" autocomplete="email" />
+        <input id="auth-login" type="text" class="hidden" placeholder="Игровой никнейм (от 3 символов)" autocomplete="username" />
         <input id="auth-pass" type="password" placeholder="Пароль (от 8 символов)" autocomplete="current-password" />
-        <button id="btn-login" class="btn btn-primary btn-lg">ВОЙТИ В ИГРУ</button>
-        <button id="btn-register" class="btn btn-ghost">Создать новый аккаунт</button>
+        
+        <button id="btn-auth-submit" class="btn btn-primary btn-lg">ВОЙТИ В ИГРУ</button>
         <button id="btn-resend-verif" class="btn btn-secondary btn-sm hidden">Отправить письмо повторно</button>
         <p id="auth-msg" class="status-msg"></p>
       </div>
@@ -120,6 +125,7 @@
       <div id="table-phase" class="phase-pill">Загрузка раунда...</div>
       <div class="table-actions">
         <button id="btn-next-round" class="btn btn-success btn-sm hidden">Дальше</button>
+        <button id="btn-restart-match" class="btn btn-primary btn-sm hidden">Заново</button>
         <button id="btn-leave-table" class="btn btn-danger btn-sm">Выйти</button>
       </div>
     </div>
@@ -149,6 +155,6 @@
   </div>
 
   <script src="appwrite.js"></script>
-  <script src="app.js?v=6"></script>
+  <script src="app.js?v=7"></script>
 </body>
 </html>
