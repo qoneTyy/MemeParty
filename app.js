@@ -129,9 +129,7 @@ async function initAppAuth() {
       return;
     }
     await ensureProfileAndEnter(user);
-  } catch (_) {
-    // Активной сессии нет — остаёмся на экране входа
-  }
+  } catch (_) {}
 }
 initAppAuth();
 
@@ -199,7 +197,7 @@ document.getElementById("btn-auth-submit").onclick = () => handleAuth();
 document.getElementById("btn-logout").onclick = async () => {
   try { await account.deleteSession("current"); } catch (_) {}
   stopRoomSync();
-  if (unsubscribeRoom) { unsubscribeRoom(); unsubscribeRoom = null; }
+  if (unsubscribeRoom) { try { unsubscribeRoom(); } catch (_) {} unsubscribeRoom = null; }
   currentRoomCode = "";
   showScreen("screen-auth");
 };
@@ -428,6 +426,340 @@ function playRouletteAnimation(cat, wonItem, rpcRes) {
 document.getElementById("btn-close-roulette").onclick = () => {
   document.getElementById("roulette-modal").classList.add("hidden");
 };
+let unsubscribeRoom = null;
+let roomSyncTimer = null;
+let processedEventIds = new Set();
+let currentRoomCode = "";
+let myPeerId = "";
+let isHost = false;
+let roomPlayers = {};
+let hostPlayerUnlocks = {};
+
+let usedMemes = new Set();
+let baseDeck = [];
+let personalDecks = {};
+let sitDeck = [];
+let playerHands = {};
+let submitted = {};
+let votes = {};
+let curRound = 0;
+let maxRounds = 5;
+let myHand = [];
+let phase = "SUBMIT";
+let hasActed = false;
+
+function genRoomCode() {
+  return Math.random().toString(36).substring(2, 7).toUpperCase();
+}
+
+function stopRoomSync() {
+  if (roomSyncTimer) {
+    clearInterval(roomSyncTimer);
+    roomSyncTimer = null;
+  }
+}
+
+function processRoomDocument(doc) {
+  if (!doc || !doc.$id || processedEventIds.has(doc.$id)) return;
+  processedEventIds.add(doc.$id);
+
+  try {
+    const msg = JSON.parse(doc.payload);
+    if (isHost) {
+      handleHostMessage(doc.sender_id, msg);
+    }
+    handleClientMessage(msg);
+  } catch (e) {
+    console.error("Ошибка разбора события комнаты:", e);
+  }
+}
+
+async function pullRoomEvents() {
+  if (!currentRoomCode) return;
+  try {
+    const res = await databases.listDocuments(DB_ID, COL_EVENTS, [
+      Query.equal("room_code", currentRoomCode),
+      Query.limit(100)
+    ]);
+    const docs = res.documents || [];
+    for (const doc of docs) {
+      processRoomDocument(doc);
+    }
+  } catch (err) {
+    console.error("Ошибка синхронизации комнаты:", err);
+  }
+}
+
+function startRoomSync() {
+  stopRoomSync();
+  pullRoomEvents();
+  roomSyncTimer = setInterval(() => {
+    if (!currentRoomCode) {
+      stopRoomSync();
+      return;
+    }
+    pullRoomEvents();
+  }, 1500);
+}
+
+function joinRealtimeChannel(code, asHost, onConnected) {
+  if (unsubscribeRoom) {
+    try { unsubscribeRoom(); } catch (_) {}
+    unsubscribeRoom = null;
+  }
+  stopRoomSync();
+  processedEventIds.clear();
+  currentRoomCode = code;
+  myPeerId = PROFILE.$id;
+  isHost = asHost;
+
+  try {
+    const channelName = `databases.${DB_ID}.collections.${COL_EVENTS}.documents`;
+    unsubscribeRoom = client.subscribe(channelName, response => {
+      if (!response.events.some(e => e.endsWith(".create"))) return;
+      const doc = response.payload;
+      if (doc.room_code !== currentRoomCode) return;
+      processRoomDocument(doc);
+    });
+  } catch (e) {
+    console.warn("Realtime недоступен, работаем через HTTP-синхронизацию:", e);
+  }
+
+  startRoomSync();
+  setTimeout(() => onConnected(), 200);
+}
+
+async function sendMsg(msg) {
+  if (!currentRoomCode) return;
+  msg.senderId = myPeerId;
+  try {
+    const created = await databases.createDocument(DB_ID, COL_EVENTS, ID.unique(), {
+      room_code: currentRoomCode,
+      sender_id: myPeerId,
+      payload: JSON.stringify(msg)
+    });
+    processRoomDocument(created);
+  } catch (err) {
+    console.error("Ошибка отправки хода:", err);
+  }
+}
+
+document.getElementById("btn-create-room").onclick = () => {
+  const btn = document.getElementById("btn-create-room");
+  const codeBox = document.getElementById("host-code-box");
+  btn.disabled = true;
+  btn.textContent = "Создание комнаты...";
+  codeBox.classList.remove("hidden");
+  codeBox.textContent = "Подключение к комнате...";
+
+  const code = genRoomCode();
+  joinRealtimeChannel(code, true, () => {
+    btn.textContent = "Комната открыта";
+    const myUnlocks = INVENTORY.filter(i => i.category === "meme").map(i => i.item_id);
+    roomPlayers = {};
+    hostPlayerUnlocks = {};
+    hostPlayerUnlocks[myPeerId] = myUnlocks;
+    roomPlayers[myPeerId] = {
+      name: PROFILE.username,
+      score: 0,
+      cardBack: PROFILE.equipped_card_back
+    };
+    codeBox.textContent = `КОД КОМНАТЫ: ${code}`;
+    document.getElementById("btn-start-match").classList.remove("hidden");
+    renderLobbyPlayers("host-players-list");
+  });
+};
+
+document.getElementById("btn-join-room").onclick = () => {
+  const code = document.getElementById("join-code-input").value.trim().toUpperCase();
+  if (!code) return;
+  const st = document.getElementById("join-status");
+  st.textContent = "Подключение к комнате...";
+
+  joinRealtimeChannel(code, false, async () => {
+    st.textContent = "Вы в лобби! Ожидаем старта хоста...";
+    const myUnlocks = INVENTORY.filter(i => i.category === "meme").map(i => i.item_id);
+    await sendMsg({
+      type: "HELLO",
+      name: PROFILE.username,
+      cardBack: PROFILE.equipped_card_back,
+      unlocks: myUnlocks
+    });
+  });
+};
+
+function renderLobbyPlayers(elId) {
+  const box = document.getElementById(elId);
+  box.classList.remove("hidden");
+  const list = Object.values(roomPlayers);
+  box.innerHTML = `<strong>Игроки (${list.length}/6):</strong><br>` + list.map(p => `• ${p.name}`).join("<br>");
+}
+function handleHostMessage(senderId, msg) {
+  if (msg.type === "HELLO") {
+    if (Object.keys(roomPlayers).length >= 6 && !roomPlayers[senderId]) return;
+    hostPlayerUnlocks[senderId] = msg.unlocks || new Array();
+    roomPlayers[senderId] = {
+      name: msg.name,
+      score: 0,
+      cardBack: msg.cardBack
+    };
+    sendMsg({ type: "LOBBY", players: roomPlayers });
+  } else if (msg.type === "SUBMIT") {
+    if (phase !== "SUBMIT") return;
+    if (!roomPlayers[senderId] || !playerHands[senderId]) return;
+    if (submitted[senderId]) return;
+
+    playerHands[senderId] = playerHands[senderId].filter(id => id !== msg.memeId);
+    submitted[senderId] = msg.memeId;
+
+    const currentBacks = Object.keys(submitted).map(pid => roomPlayers[pid].cardBack);
+    sendMsg({ type: "FACEDOWN", round: curRound, backs: currentBacks });
+
+    if (Object.keys(submitted).length >= Object.keys(roomPlayers).length) {
+      const roundSnap = curRound;
+      const shuffled = Object.entries(submitted).sort(() => Math.random() - 0.5);
+      setTimeout(() => {
+        if (phase === "SUBMIT" && curRound === roundSnap) {
+          sendMsg({ type: "REVEAL", round: roundSnap, cards: shuffled });
+        }
+      }, 450);
+    }
+  } else if (msg.type === "VOTE") {
+    if (phase !== "VOTE") return;
+    if (!roomPlayers[senderId] || votes[senderId]) return;
+
+    votes[senderId] = msg.targetId;
+    if (Object.keys(votes).length >= Object.keys(roomPlayers).length) {
+      const tally = {};
+      Object.values(votes).forEach(t => tally[t] = (tally[t] || 0) + 1);
+      const winId = Object.keys(tally).reduce((a, b) => tally[a] > tally[b] ? a : b);
+      roomPlayers[winId].score += 1;
+      sendMsg({ type: "ROUND_WIN", round: curRound, winId, players: roomPlayers });
+    }
+  }
+}
+
+function initAndStartMatch() {
+  if (!isHost) return;
+  usedMemes.clear();
+  baseDeck = [...ASSETS.base_memes].sort(() => Math.random() - 0.5);
+  sitDeck = [...ASSETS.situations].sort(() => Math.random() - 0.5);
+  const uniqueUnlocks = new Set();
+
+  Object.entries(roomPlayers).forEach(([id, p]) => {
+    p.score = 0;
+    playerHands[id] = new Array();
+    const unlocks = hostPlayerUnlocks[id] || new Array();
+    personalDecks[id] = [...unlocks].sort(() => Math.random() - 0.5);
+    unlocks.forEach(u => uniqueUnlocks.add(u));
+  });
+
+  const totalCards = ASSETS.base_memes.length + uniqueUnlocks.size;
+  const pCount = Math.max(1, Object.keys(roomPlayers).length);
+  maxRounds = Math.max(2, Math.min(15, Math.floor((totalCards * 0.85) / pCount) - 5));
+  curRound = 0;
+  startHostRound();
+}
+
+document.getElementById("btn-start-match").onclick = () => initAndStartMatch();
+document.getElementById("btn-restart-match").onclick = () => {
+  if (!isHost) return;
+  document.getElementById("btn-restart-match").classList.add("hidden");
+  initAndStartMatch();
+};
+
+function drawCard(pid) {
+  const pDeck = personalDecks[pid] || new Array();
+  if (pDeck.length > 0 && Math.random() < 0.35) {
+    while (pDeck.length > 0) {
+      const cId = pDeck.pop();
+      if (!usedMemes.has(cId)) { usedMemes.add(cId); return cId; }
+    }
+  }
+  while (baseDeck.length > 0) {
+    const item = baseDeck.pop();
+    if (!usedMemes.has(item.id)) { usedMemes.add(item.id); return item.id; }
+  }
+  return ASSETS.base_memes[Math.floor(Math.random() * ASSETS.base_memes.length)].id;
+}
+
+function startHostRound() {
+  curRound++;
+  if (curRound > maxRounds) {
+    const ranking = Object.entries(roomPlayers)
+      .map(([id, p]) => ({ id, name: p.name, score: p.score }))
+      .sort((a, b) => b.score - a.score);
+    const n = ranking.length;
+    const rewards = {};
+    ranking.forEach((p, idx) => {
+      if (n >= 5) rewards[p.id] = idx === 0 ? 50 : idx === 1 ? 25 : idx === 2 ? 15 : 0;
+      else if (n >= 3) rewards[p.id] = idx === 0 ? 40 : 0;
+      else rewards[p.id] = idx === 0 ? 20 : 0;
+    });
+    sendMsg({ type: "GAME_OVER", ranking, rewards });
+    return;
+  }
+
+  submitted = {};
+  votes = {};
+  if (sitDeck.length === 0) sitDeck = [...ASSETS.situations].sort(() => Math.random() - 0.5);
+  const sit = sitDeck.pop();
+
+  Object.keys(roomPlayers).forEach(pid => {
+    while (playerHands[pid].length < 6) playerHands[pid].push(drawCard(pid));
+  });
+
+  sendMsg({
+    type: "NEW_ROUND",
+    sit,
+    round: curRound,
+    max: maxRounds,
+    players: roomPlayers,
+    hands: playerHands
+  });
+}
+
+function leaveTableToMenu() {
+  stopRoomSync();
+  if (unsubscribeRoom) {
+    try { unsubscribeRoom(); } catch (_) {}
+    unsubscribeRoom = null;
+  }
+  processedEventIds.clear();
+  currentRoomCode = "";
+  isHost = false;
+  roomPlayers = {};
+  hostPlayerUnlocks = {};
+  myHand = new Array();
+  submitted = {};
+  votes = {};
+  curRound = 0;
+
+  const btnCreate = document.getElementById("btn-create-room");
+  btnCreate.disabled = false;
+  btnCreate.textContent = "ОТКРЫТЬ КОМНАТУ";
+  document.getElementById("host-code-box").classList.add("hidden");
+  document.getElementById("host-code-box").textContent = "";
+  document.getElementById("host-players-list").classList.add("hidden");
+  document.getElementById("host-players-list").innerHTML = "";
+  document.getElementById("btn-start-match").classList.add("hidden");
+
+  document.getElementById("join-code-input").value = "";
+  document.getElementById("join-status").textContent = "";
+  document.getElementById("join-players-list").classList.add("hidden");
+  document.getElementById("join-players-list").innerHTML = "";
+
+  document.getElementById("btn-next-round").classList.add("hidden");
+  document.getElementById("btn-restart-match").classList.add("hidden");
+  document.getElementById("table-cards-zone").innerHTML = "";
+  document.getElementById("player-hand-zone").innerHTML = "";
+
+  loadUserData();
+  showScreen("screen-menu");
+}
+
+document.getElementById("btn-next-round").onclick = () => { if (isHost) startHostRound(); };
+document.getElementById("btn-leave-table").onclick = () => leaveTableToMenu();
 async function handleClientMessage(msg) {
   if (msg.type === "LOBBY") {
     roomPlayers = msg.players;
@@ -453,7 +785,7 @@ async function handleClientMessage(msg) {
     if (msg.round && msg.round !== curRound) return;
     const zone = document.getElementById("table-cards-zone");
     zone.innerHTML = "";
-    const backsList = msg.backs || (msg.backId ? [msg.backId] : []);
+    const backsList = msg.backs || (msg.backId ? [msg.backId] : new Array());
     backsList.forEach(backId => {
       const c = document.createElement("div");
       c.className = "meme-card card-back";
