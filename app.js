@@ -58,7 +58,6 @@ function setAuthMode(registerMode) {
 
 document.getElementById("tab-auth-login").onclick = () => setAuthMode(false);
 document.getElementById("tab-auth-reg").onclick = () => setAuthMode(true);
-
 async function ensureProfileAndEnter(user, fallbackLogin = "") {
   const displayName = user.name || fallbackLogin || (user.email ? user.email.split("@")[0] : "Игрок");
   try {
@@ -196,7 +195,7 @@ async function handleAuth() {
 document.getElementById("btn-auth-submit").onclick = () => handleAuth();
 document.getElementById("btn-logout").onclick = async () => {
   try { await account.deleteSession("current"); } catch (_) {}
-  stopRoomSync();
+  if (typeof stopRoomSync === "function") stopRoomSync();
   if (unsubscribeRoom) { try { unsubscribeRoom(); } catch (_) {} unsubscribeRoom = null; }
   currentRoomCode = "";
   showScreen("screen-auth");
@@ -436,15 +435,15 @@ let roomPlayers = {};
 let hostPlayerUnlocks = {};
 
 let usedMemes = new Set();
-let baseDeck = [];
+let baseDeck = new Array();
 let personalDecks = {};
-let sitDeck = [];
+let sitDeck = new Array();
 let playerHands = {};
 let submitted = {};
 let votes = {};
 let curRound = 0;
 let maxRounds = 5;
-let myHand = [];
+let myHand = new Array();
 let phase = "SUBMIT";
 let hasActed = false;
 
@@ -465,9 +464,7 @@ function processRoomDocument(doc) {
 
   try {
     const msg = JSON.parse(doc.payload);
-    if (isHost) {
-      handleHostMessage(doc.sender_id, msg);
-    }
+    if (isHost) handleHostMessage(doc.sender_id, msg);
     handleClientMessage(msg);
   } catch (e) {
     console.error("Ошибка разбора события комнаты:", e);
@@ -481,10 +478,8 @@ async function pullRoomEvents() {
       Query.equal("room_code", currentRoomCode),
       Query.limit(100)
     ]);
-    const docs = res.documents || [];
-    for (const doc of docs) {
-      processRoomDocument(doc);
-    }
+    const docs = res.documents || new Array();
+    for (const doc of docs) processRoomDocument(doc);
   } catch (err) {
     console.error("Ошибка синхронизации комнаты:", err);
   }
@@ -494,10 +489,7 @@ function startRoomSync() {
   stopRoomSync();
   pullRoomEvents();
   roomSyncTimer = setInterval(() => {
-    if (!currentRoomCode) {
-      stopRoomSync();
-      return;
-    }
+    if (!currentRoomCode) { stopRoomSync(); return; }
     pullRoomEvents();
   }, 1500);
 }
@@ -510,24 +502,30 @@ function joinRealtimeChannel(code, asHost, onConnected) {
   stopRoomSync();
   processedEventIds.clear();
   currentRoomCode = code;
-  myPeerId = PROFILE.$id;
+  myPeerId = PROFILE ? PROFILE.$id : "";
   isHost = asHost;
 
-  try {
-    const channelName = `databases.${DB_ID}.collections.${COL_EVENTS}.documents`;
-    unsubscribeRoom = client.subscribe(channelName, response => { ... });
-
-      if (!response.events.some(e => e.endsWith(".create"))) return;
-      const doc = response.payload;
-      if (doc.room_code !== currentRoomCode) return;
-      processRoomDocument(doc);
-    });
-  } catch (e) {
-    console.warn("Realtime недоступен, работаем через HTTP-синхронизацию:", e);
+  if (!myPeerId) {
+    alert("Профиль ещё загружается, подождите секунду и нажмите снова.");
+    return;
   }
 
+  onConnected();
   startRoomSync();
-  setTimeout(() => onConnected(), 200);
+
+  setTimeout(() => {
+    try {
+      const channelName = `databases.${DB_ID}.collections.${COL_EVENTS}.documents`;
+      unsubscribeRoom = client.subscribe(channelName, response => {
+        if (!response.events.some(e => e.endsWith(".create"))) return;
+        const doc = response.payload;
+        if (doc.room_code !== currentRoomCode) return;
+        processRoomDocument(doc);
+      });
+    } catch (e) {
+      console.warn("Realtime недоступен, работаем через HTTP-синхронизацию:", e);
+    }
+  }, 100);
 }
 
 async function sendMsg(msg) {
@@ -548,23 +546,18 @@ async function sendMsg(msg) {
 document.getElementById("btn-create-room").onclick = () => {
   const btn = document.getElementById("btn-create-room");
   const codeBox = document.getElementById("host-code-box");
-  btn.disabled = true;
-  btn.textContent = "Создание комнаты...";
-  codeBox.classList.remove("hidden");
-  codeBox.textContent = "Подключение к комнате...";
-
   const code = genRoomCode();
+
   joinRealtimeChannel(code, true, () => {
+    btn.disabled = true;
     btn.textContent = "Комната открыта";
+    codeBox.classList.remove("hidden");
+
     const myUnlocks = INVENTORY.filter(i => i.category === "meme").map(i => i.item_id);
     roomPlayers = {};
     hostPlayerUnlocks = {};
     hostPlayerUnlocks[myPeerId] = myUnlocks;
-    roomPlayers[myPeerId] = {
-      name: PROFILE.username,
-      score: 0,
-      cardBack: PROFILE.equipped_card_back
-    };
+    roomPlayers[myPeerId] = { name: PROFILE.username, score: 0, cardBack: PROFILE.equipped_card_back };
     codeBox.textContent = `КОД КОМНАТЫ: ${code}`;
     document.getElementById("btn-start-match").classList.remove("hidden");
     renderLobbyPlayers("host-players-list");
@@ -575,17 +568,11 @@ document.getElementById("btn-join-room").onclick = () => {
   const code = document.getElementById("join-code-input").value.trim().toUpperCase();
   if (!code) return;
   const st = document.getElementById("join-status");
-  st.textContent = "Подключение к комнате...";
 
-  joinRealtimeChannel(code, false, async () => {
+  joinRealtimeChannel(code, false, () => {
     st.textContent = "Вы в лобби! Ожидаем старта хоста...";
     const myUnlocks = INVENTORY.filter(i => i.category === "meme").map(i => i.item_id);
-    await sendMsg({
-      type: "HELLO",
-      name: PROFILE.username,
-      cardBack: PROFILE.equipped_card_back,
-      unlocks: myUnlocks
-    });
+    sendMsg({ type: "HELLO", name: PROFILE.username, cardBack: PROFILE.equipped_card_back, unlocks: myUnlocks });
   });
 };
 
@@ -595,21 +582,15 @@ function renderLobbyPlayers(elId) {
   const list = Object.values(roomPlayers);
   box.innerHTML = `<strong>Игроки (${list.length}/6):</strong><br>` + list.map(p => `• ${p.name}`).join("<br>");
 }
+
 function handleHostMessage(senderId, msg) {
   if (msg.type === "HELLO") {
     if (Object.keys(roomPlayers).length >= 6 && !roomPlayers[senderId]) return;
     hostPlayerUnlocks[senderId] = msg.unlocks || new Array();
-    roomPlayers[senderId] = {
-      name: msg.name,
-      score: 0,
-      cardBack: msg.cardBack
-    };
+    roomPlayers[senderId] = { name: msg.name, score: 0, cardBack: msg.cardBack };
     sendMsg({ type: "LOBBY", players: roomPlayers });
   } else if (msg.type === "SUBMIT") {
-    if (phase !== "SUBMIT") return;
-    if (!roomPlayers[senderId] || !playerHands[senderId]) return;
-    if (submitted[senderId]) return;
-
+    if (phase !== "SUBMIT" || !roomPlayers[senderId] || !playerHands[senderId] || submitted[senderId]) return;
     playerHands[senderId] = playerHands[senderId].filter(id => id !== msg.memeId);
     submitted[senderId] = msg.memeId;
 
@@ -626,9 +607,7 @@ function handleHostMessage(senderId, msg) {
       }, 450);
     }
   } else if (msg.type === "VOTE") {
-    if (phase !== "VOTE") return;
-    if (!roomPlayers[senderId] || votes[senderId]) return;
-
+    if (phase !== "VOTE" || !roomPlayers[senderId] || votes[senderId]) return;
     votes[senderId] = msg.targetId;
     if (Object.keys(votes).length >= Object.keys(roomPlayers).length) {
       const tally = {};
@@ -639,7 +618,6 @@ function handleHostMessage(senderId, msg) {
     }
   }
 }
-
 function initAndStartMatch() {
   if (!isHost) return;
   usedMemes.clear();
@@ -710,14 +688,7 @@ function startHostRound() {
     while (playerHands[pid].length < 6) playerHands[pid].push(drawCard(pid));
   });
 
-  sendMsg({
-    type: "NEW_ROUND",
-    sit,
-    round: curRound,
-    max: maxRounds,
-    players: roomPlayers,
-    hands: playerHands
-  });
+  sendMsg({ type: "NEW_ROUND", sit, round: curRound, max: maxRounds, players: roomPlayers, hands: playerHands });
 }
 
 function leaveTableToMenu() {
@@ -761,6 +732,7 @@ function leaveTableToMenu() {
 
 document.getElementById("btn-next-round").onclick = () => { if (isHost) startHostRound(); };
 document.getElementById("btn-leave-table").onclick = () => leaveTableToMenu();
+
 async function handleClientMessage(msg) {
   if (msg.type === "LOBBY") {
     roomPlayers = msg.players;
@@ -782,8 +754,7 @@ async function handleClientMessage(msg) {
       renderHand();
     }
   } else if (msg.type === "FACEDOWN") {
-    if (phase !== "SUBMIT") return;
-    if (msg.round && msg.round !== curRound) return;
+    if (phase !== "SUBMIT" || (msg.round && msg.round !== curRound)) return;
     const zone = document.getElementById("table-cards-zone");
     zone.innerHTML = "";
     const backsList = msg.backs || (msg.backId ? [msg.backId] : new Array());
@@ -829,9 +800,7 @@ async function handleClientMessage(msg) {
 
     const myPrize = msg.rewards[myPeerId] || 0;
     if (myPrize > 0) {
-      await databases.updateDocument(DB_ID, COL_PROFILES, PROFILE.$id, {
-        coins: PROFILE.coins + myPrize
-      });
+      await databases.updateDocument(DB_ID, COL_PROFILES, PROFILE.$id, { coins: PROFILE.coins + myPrize });
       await loadUserData();
     }
     const champName = msg.ranking[0] ? msg.ranking[0].name : "Игрок";
