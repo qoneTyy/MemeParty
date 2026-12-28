@@ -433,6 +433,7 @@ let myPeerId = "";
 let isHost = false;
 let roomPlayers = {};
 let hostPlayerUnlocks = {};
+let revealSentForRound = {};
 
 let usedMemes = new Set();
 let baseDeck = new Array();
@@ -476,10 +477,20 @@ async function pullRoomEvents() {
   try {
     const res = await databases.listDocuments(DB_ID, COL_EVENTS, [
       Query.equal("room_code", currentRoomCode),
-      Query.limit(100)
+      Query.limit(500)
     ]);
     const docs = res.documents || new Array();
     for (const doc of docs) processRoomDocument(doc);
+
+    if (isHost && phase === "SUBMIT" && curRound > 0) {
+      const pTotal = Object.keys(roomPlayers).length;
+      const sTotal = Object.keys(submitted).length;
+      if (pTotal > 0 && sTotal >= pTotal && !revealSentForRound[curRound]) {
+        revealSentForRound[curRound] = true;
+        const shuffled = Object.entries(submitted).sort(() => Math.random() - 0.5);
+        sendMsg({ type: "REVEAL", round: curRound, cards: shuffled });
+      }
+    }
   } catch (err) {
     console.error("Ошибка синхронизации комнаты:", err);
   }
@@ -556,6 +567,7 @@ document.getElementById("btn-create-room").onclick = () => {
     const myUnlocks = INVENTORY.filter(i => i.category === "meme").map(i => i.item_id);
     roomPlayers = {};
     hostPlayerUnlocks = {};
+    revealSentForRound = {};
     hostPlayerUnlocks[myPeerId] = myUnlocks;
     roomPlayers[myPeerId] = { name: PROFILE.username, score: 0, cardBack: PROFILE.equipped_card_back };
     codeBox.textContent = `КОД КОМНАТЫ: ${code}`;
@@ -580,7 +592,8 @@ function renderLobbyPlayers(elId) {
   const box = document.getElementById(elId);
   box.classList.remove("hidden");
   const list = Object.values(roomPlayers);
-  box.innerHTML = `<strong>Игроки (${list.length}/6):</strong><br>` + list.map(p => `• ${p.name}`).join("<br>");
+  const rows = list.map(p => "• " + p.name).join("<br>");
+  box.innerHTML = `<strong>Игроки (${list.length}/6):</strong><br>` + rows;
 }
 
 function handleHostMessage(senderId, msg) {
@@ -597,14 +610,10 @@ function handleHostMessage(senderId, msg) {
     const currentBacks = Object.keys(submitted).map(pid => roomPlayers[pid].cardBack);
     sendMsg({ type: "FACEDOWN", round: curRound, backs: currentBacks });
 
-    if (Object.keys(submitted).length >= Object.keys(roomPlayers).length) {
-      const roundSnap = curRound;
+    if (Object.keys(submitted).length >= Object.keys(roomPlayers).length && !revealSentForRound[curRound]) {
+      revealSentForRound[curRound] = true;
       const shuffled = Object.entries(submitted).sort(() => Math.random() - 0.5);
-      setTimeout(() => {
-        if (phase === "SUBMIT" && curRound === roundSnap) {
-          sendMsg({ type: "REVEAL", round: roundSnap, cards: shuffled });
-        }
-      }, 450);
+      sendMsg({ type: "REVEAL", round: curRound, cards: shuffled });
     }
   } else if (msg.type === "VOTE") {
     if (phase !== "VOTE" || !roomPlayers[senderId] || votes[senderId]) return;
@@ -621,6 +630,7 @@ function handleHostMessage(senderId, msg) {
 function initAndStartMatch() {
   if (!isHost) return;
   usedMemes.clear();
+  revealSentForRound = {};
   baseDeck = [...ASSETS.base_memes].sort(() => Math.random() - 0.5);
   sitDeck = [...ASSETS.situations].sort(() => Math.random() - 0.5);
   const uniqueUnlocks = new Set();
@@ -702,6 +712,7 @@ function leaveTableToMenu() {
   isHost = false;
   roomPlayers = {};
   hostPlayerUnlocks = {};
+  revealSentForRound = {};
   myHand = new Array();
   submitted = {};
   votes = {};
@@ -807,8 +818,8 @@ async function handleClientMessage(msg) {
     document.getElementById("table-phase").textContent = myPrize > 0
       ? `ФИНАЛ! Чемпион: ${champName} | Ваша награда: +${myPrize} монет!`
       : `ФИНАЛ! Чемпион: ${champName}`;
-    document.getElementById("table-scoreboard").innerHTML = "<strong>ИТОГИ:</strong><br>" +
-      msg.ranking.map((p, i) => `${i + 1}. ${p.name}: ${p.score} очк. ${msg.rewards[p.id] ? `(+${msg.rewards[p.id]} м.)` : ""}`).join("<br>");
+    const rows = msg.ranking.map((p, i) => `${i + 1}. ${p.name}: ${p.score} очк. ${msg.rewards[p.id] ? `(+${msg.rewards[p.id]} м.)` : ""}`).join("<br>");
+    document.getElementById("table-scoreboard").innerHTML = "<strong>ИТОГИ:</strong><br>" + rows;
   }
 }
 
@@ -839,6 +850,6 @@ function renderHand() {
 }
 
 function updateScoreboard() {
-  document.getElementById("table-scoreboard").innerHTML = "<strong>СЧЁТ:</strong><br>" +
-    Object.values(roomPlayers).map(p => `${p.name}: ${p.score}`).join("<br>");
+  const rows = Object.values(roomPlayers).map(p => `${p.name}: ${p.score}`).join("<br>");
+  document.getElementById("table-scoreboard").innerHTML = "<strong>СЧЁТ:</strong><br>" + rows;
 }
