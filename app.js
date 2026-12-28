@@ -59,26 +59,81 @@ function setAuthMode(registerMode) {
 document.getElementById("tab-auth-login").onclick = () => setAuthMode(false);
 document.getElementById("tab-auth-reg").onclick = () => setAuthMode(true);
 
-async function checkEmailVerificationRedirect() {
+async function ensureProfileAndEnter(user, fallbackLogin = "") {
+  const displayName = user.name || fallbackLogin || (user.email ? user.email.split("@")[0] : "Игрок");
+  try {
+    await databases.getDocument(DB_ID, COL_PROFILES, user.$id);
+  } catch (_) {
+    await databases.createDocument(DB_ID, COL_PROFILES, user.$id, {
+      username: displayName,
+      coins: START_COINS,
+      gems: 0,
+      equipped_card_back: "default"
+    });
+  }
+
+  await loadUserData();
+  document.getElementById("auth-msg").textContent = "";
+  showScreen("screen-menu");
+  renderShop();
+}
+
+function showUnverifiedNotice(userEmail) {
+  const msg = document.getElementById("auth-msg");
+  const btnResend = document.getElementById("btn-resend-verif");
+  const redirectUrl = window.location.origin + window.location.pathname;
+
+  msg.style.color = "#ffd166";
+  msg.textContent = "Ваша почта ещё не подтверждена! Откройте письмо и перейдите по ссылке.";
+  btnResend.classList.remove("hidden");
+  btnResend.onclick = async () => {
+    btnResend.disabled = true;
+    try {
+      await account.createVerification(redirectUrl);
+      msg.style.color = "#06d6a0";
+      msg.textContent = "Письмо отправлено повторно на " + userEmail + "!";
+    } catch (e) {
+      msg.style.color = "#ffd166";
+      msg.textContent = "Ошибка отправки: " + (e.message || e);
+    } finally {
+      btnResend.disabled = false;
+    }
+  };
+}
+
+async function initAppAuth() {
   const params = new URLSearchParams(window.location.search);
   const userId = params.get("userId");
   const secret = params.get("secret");
-  if (!userId || !secret) return;
-
-  setAuthMode(false);
   const msg = document.getElementById("auth-msg");
-  msg.textContent = "Подтверждаем вашу почту...";
+
+  if (userId && secret) {
+    setAuthMode(false);
+    msg.style.color = "#ffd166";
+    msg.textContent = "Подтверждаем вашу почту...";
+    try {
+      await account.updateVerification(userId, secret);
+      msg.style.color = "#06d6a0";
+      msg.textContent = "Почта успешно подтверждена! Входим в игру...";
+    } catch (err) {
+      msg.textContent = "Ошибка подтверждения: " + (err.message || err);
+    } finally {
+      window.history.replaceState({}, document.title, window.location.pathname);
+    }
+  }
+
   try {
-    await account.updateVerification(userId, secret);
-    msg.style.color = "#06d6a0";
-    msg.textContent = "Почта успешно подтверждена! Теперь введите пароль и нажмите «Войти в игру».";
-  } catch (err) {
-    msg.textContent = "Ошибка подтверждения: " + (err.message || err);
-  } finally {
-    window.history.replaceState({}, document.title, window.location.pathname);
+    const user = await account.get();
+    if (!user.emailVerification) {
+      showUnverifiedNotice(user.email);
+      return;
+    }
+    await ensureProfileAndEnter(user);
+  } catch (_) {
+    // Активной сессии нет — остаёмся на экране входа
   }
 }
-checkEmailVerificationRedirect();
+initAppAuth();
 
 async function handleAuth() {
   const email = document.getElementById("auth-email").value.trim();
@@ -128,39 +183,11 @@ async function handleAuth() {
     const user = await account.get();
 
     if (!user.emailVerification) {
-      btnResend.classList.remove("hidden");
-      btnResend.onclick = async () => {
-        btnResend.disabled = true;
-        try {
-          await account.createVerification(redirectUrl);
-          msg.style.color = "#06d6a0";
-          msg.textContent = "Письмо отправлено повторно на " + email + "!";
-        } catch (e) {
-          msg.textContent = "Ошибка отправки: " + (e.message || e);
-        } finally {
-          btnResend.disabled = false;
-        }
-      };
-      msg.textContent = "Ваша почта ещё не подтверждена! Откройте письмо и перейдите по ссылке.";
+      showUnverifiedNotice(email);
       return;
     }
 
-    const displayName = user.name || login || email.split("@")[0];
-    try {
-      await databases.getDocument(DB_ID, COL_PROFILES, user.$id);
-    } catch (_) {
-      await databases.createDocument(DB_ID, COL_PROFILES, user.$id, {
-        username: displayName,
-        coins: START_COINS,
-        gems: 0,
-        equipped_card_back: "default"
-      });
-    }
-
-    await loadUserData();
-    msg.textContent = "";
-    showScreen("screen-menu");
-    renderShop();
+    await ensureProfileAndEnter(user, login);
   } catch (err) {
     msg.textContent = "Ошибка: " + (err.message || err);
   } finally {
@@ -657,7 +684,7 @@ function leaveTableToMenu() {
   document.getElementById("join-players-list").classList.add("hidden");
   document.getElementById("join-players-list").innerHTML = "";
 
-  // Сброс кнопок стола
+  // Сброс кнопок и зоны стола
   document.getElementById("btn-next-round").classList.add("hidden");
   document.getElementById("btn-restart-match").classList.add("hidden");
   document.getElementById("table-cards-zone").innerHTML = "";
