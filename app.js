@@ -20,6 +20,7 @@ let ASSETS = { situations: [], base_memes: [], unlockable_memes: [], card_backs:
 let PROFILE = null;
 let INVENTORY = [];
 let invSubtab = "meme";
+let isRegisterMode = false;
 
 const RARITY_COLORS = { common: "#adb5bd", rare: "#ffb703", epic: "#9d4edd", legendary: "#ef233c" };
 const CASES = [
@@ -36,12 +37,35 @@ function showScreen(id) {
   document.getElementById(id).classList.add("active");
 }
 
+function setAuthMode(registerMode) {
+  isRegisterMode = registerMode;
+  const tabLogin = document.getElementById("tab-auth-login");
+  const tabReg = document.getElementById("tab-auth-reg");
+  const loginInput = document.getElementById("auth-login");
+  const passInput = document.getElementById("auth-pass");
+  const submitBtn = document.getElementById("btn-auth-submit");
+  const msg = document.getElementById("auth-msg");
+
+  tabLogin.classList.toggle("active", !registerMode);
+  tabReg.classList.toggle("active", registerMode);
+  loginInput.classList.toggle("hidden", !registerMode);
+  passInput.autocomplete = registerMode ? "new-password" : "current-password";
+  submitBtn.textContent = registerMode ? "СОЗДАТЬ АККАУНТ" : "ВОЙТИ В ИГРУ";
+  submitBtn.className = registerMode ? "btn btn-success btn-lg" : "btn btn-primary btn-lg";
+  msg.textContent = "";
+  document.getElementById("btn-resend-verif").classList.add("hidden");
+}
+
+document.getElementById("tab-auth-login").onclick = () => setAuthMode(false);
+document.getElementById("tab-auth-reg").onclick = () => setAuthMode(true);
+
 async function checkEmailVerificationRedirect() {
   const params = new URLSearchParams(window.location.search);
   const userId = params.get("userId");
   const secret = params.get("secret");
   if (!userId || !secret) return;
 
+  setAuthMode(false);
   const msg = document.getElementById("auth-msg");
   msg.textContent = "Подтверждаем вашу почту...";
   try {
@@ -56,13 +80,12 @@ async function checkEmailVerificationRedirect() {
 }
 checkEmailVerificationRedirect();
 
-async function handleAuth(isRegister) {
+async function handleAuth() {
   const email = document.getElementById("auth-email").value.trim();
   const login = document.getElementById("auth-login").value.trim();
   const password = document.getElementById("auth-pass").value;
   const msg = document.getElementById("auth-msg");
-  const btnLogin = document.getElementById("btn-login");
-  const btnReg = document.getElementById("btn-register");
+  const submitBtn = document.getElementById("btn-auth-submit");
   const btnResend = document.getElementById("btn-resend-verif");
 
   msg.style.color = "#ffd166";
@@ -72,17 +95,16 @@ async function handleAuth(isRegister) {
     msg.textContent = "Введите корректную электронную почту";
     return;
   }
+  if (isRegisterMode && login.length < 3) {
+    msg.textContent = "Для регистрации укажите игровой никнейм (от 3 символов)";
+    return;
+  }
   if (password.length < 8) {
     msg.textContent = "Пароль должен быть не короче 8 символов";
     return;
   }
-  if (isRegister && login.length < 3) {
-    msg.textContent = "Для регистрации укажите игровой никнейм (от 3 символов)";
-    return;
-  }
 
-  btnLogin.disabled = true;
-  btnReg.disabled = true;
+  submitBtn.disabled = true;
   msg.textContent = "Подключение к облаку...";
 
   const redirectUrl = window.location.origin + window.location.pathname;
@@ -90,12 +112,13 @@ async function handleAuth(isRegister) {
   try {
     try { await account.deleteSession("current"); } catch (_) {}
 
-    if (isRegister) {
+    if (isRegisterMode) {
       await account.create(ID.unique(), email, password, login);
       await account.createEmailPasswordSession(email, password);
       await account.createVerification(redirectUrl);
       try { await account.deleteSession("current"); } catch (_) {}
 
+      setAuthMode(false);
       msg.style.color = "#06d6a0";
       msg.textContent = "Аккаунт создан! Мы отправили письмо на " + email + ". Перейдите по ссылке в письме (проверьте Спам), затем войдите.";
       return;
@@ -141,16 +164,15 @@ async function handleAuth(isRegister) {
   } catch (err) {
     msg.textContent = "Ошибка: " + (err.message || err);
   } finally {
-    btnLogin.disabled = false;
-    btnReg.disabled = false;
+    submitBtn.disabled = false;
   }
 }
 
-document.getElementById("btn-login").onclick = () => handleAuth(false);
-document.getElementById("btn-register").onclick = () => handleAuth(true);
+document.getElementById("btn-auth-submit").onclick = () => handleAuth();
 document.getElementById("btn-logout").onclick = async () => {
   try { await account.deleteSession("current"); } catch (_) {}
   if (unsubscribeRoom) { unsubscribeRoom(); unsubscribeRoom = null; }
+  currentRoomCode = "";
   showScreen("screen-auth");
 };
 async function loadUserData() {
@@ -528,7 +550,8 @@ function handleHostMessage(senderId, msg) {
   }
 }
 
-document.getElementById("btn-start-match").onclick = () => {
+function initAndStartMatch() {
+  if (!isHost) return;
   usedMemes.clear();
   baseDeck = [...ASSETS.base_memes].sort(() => Math.random() - 0.5);
   sitDeck = [...ASSETS.situations].sort(() => Math.random() - 0.5);
@@ -546,6 +569,13 @@ document.getElementById("btn-start-match").onclick = () => {
   maxRounds = Math.max(2, Math.min(15, Math.floor((totalCards * 0.85) / pCount) - 5));
   curRound = 0;
   startHostRound();
+}
+
+document.getElementById("btn-start-match").onclick = () => initAndStartMatch();
+document.getElementById("btn-restart-match").onclick = () => {
+  if (!isHost) return;
+  document.getElementById("btn-restart-match").classList.add("hidden");
+  initAndStartMatch();
 };
 
 function drawCard(pid) {
@@ -599,8 +629,46 @@ function startHostRound() {
   });
 }
 
+function leaveTableToMenu() {
+  if (unsubscribeRoom) {
+    unsubscribeRoom();
+    unsubscribeRoom = null;
+  }
+  currentRoomCode = "";
+  isHost = false;
+  roomPlayers = {};
+  myHand = [];
+  submitted = {};
+  votes = {};
+  curRound = 0;
+
+  // Сброс интерфейса лобби в главном меню
+  const btnCreate = document.getElementById("btn-create-room");
+  btnCreate.disabled = false;
+  btnCreate.textContent = "ОТКРЫТЬ КОМНАТУ";
+  document.getElementById("host-code-box").classList.add("hidden");
+  document.getElementById("host-code-box").textContent = "";
+  document.getElementById("host-players-list").classList.add("hidden");
+  document.getElementById("host-players-list").innerHTML = "";
+  document.getElementById("btn-start-match").classList.add("hidden");
+
+  document.getElementById("join-code-input").value = "";
+  document.getElementById("join-status").textContent = "";
+  document.getElementById("join-players-list").classList.add("hidden");
+  document.getElementById("join-players-list").innerHTML = "";
+
+  // Сброс кнопок стола
+  document.getElementById("btn-next-round").classList.add("hidden");
+  document.getElementById("btn-restart-match").classList.add("hidden");
+  document.getElementById("table-cards-zone").innerHTML = "";
+  document.getElementById("player-hand-zone").innerHTML = "";
+
+  loadUserData();
+  showScreen("screen-menu");
+}
+
 document.getElementById("btn-next-round").onclick = () => { if (isHost) startHostRound(); };
-document.getElementById("btn-leave-table").onclick = () => location.reload();
+document.getElementById("btn-leave-table").onclick = () => leaveTableToMenu();
 async function handleClientMessage(msg) {
   if (msg.type === "LOBBY") {
     roomPlayers = msg.players;
@@ -612,6 +680,7 @@ async function handleClientMessage(msg) {
     phase = "SUBMIT";
     hasActed = false;
     document.getElementById("btn-next-round").classList.add("hidden");
+    document.getElementById("btn-restart-match").classList.add("hidden");
     document.getElementById("situation-text").textContent = msg.sit;
     document.getElementById("table-phase").textContent = `Раунд ${msg.round} из ${msg.max} — Выберите мем!`;
     document.getElementById("table-cards-zone").innerHTML = "";
@@ -655,6 +724,8 @@ async function handleClientMessage(msg) {
   } else if (msg.type === "GAME_OVER") {
     phase = "OVER";
     document.getElementById("btn-next-round").classList.add("hidden");
+    if (isHost) document.getElementById("btn-restart-match").classList.remove("hidden");
+
     const myPrize = msg.rewards[myPeerId] || 0;
     if (myPrize > 0) {
       await databases.updateDocument(DB_ID, COL_PROFILES, PROFILE.$id, {
