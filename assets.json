@@ -253,6 +253,41 @@
       "rarity": "common"
     },
     {
+      "id": "meme_c35",
+      "url": "data/memes/meme_c35.jpg",
+      "rarity": "common"
+    },
+    {
+      "id": "meme_c36",
+      "url": "data/memes/meme_c36.jpg",
+      "rarity": "common"
+    },
+    {
+      "id": "meme_c37",
+      "url": "data/memes/meme_c37.jpg",
+      "rarity": "common"
+    },
+    {
+      "id": "meme_c38",
+      "url": "data/memes/meme_c38.jpg",
+      "rarity": "common"
+    },
+    {
+      "id": "meme_c39",
+      "url": "data/memes/meme_c39.jpg",
+      "rarity": "common"
+    },
+    {
+      "id": "meme_c40",
+      "url": "data/memes/meme_c40.jpg",
+      "rarity": "common"
+    },
+    {
+      "id": "meme_c41",
+      "url": "data/memes/meme_c41.jpg",
+      "rarity": "common"
+    },
+    {
       "id": "meme_e10",
       "url": "data/memes/meme_e10.jpg",
       "rarity": "epic"
@@ -278,6 +313,36 @@
       "rarity": "epic"
     },
     {
+      "id": "meme_e25",
+      "url": "data/memes/meme_e25.jpg",
+      "rarity": "epic"
+    },
+    {
+      "id": "meme_e26",
+      "url": "data/memes/meme_e26.jpg",
+      "rarity": "epic"
+    },
+    {
+      "id": "meme_e27",
+      "url": "data/memes/meme_e27.jpg",
+      "rarity": "epic"
+    },
+    {
+      "id": "meme_e28",
+      "url": "data/memes/meme_e28.jpg",
+      "rarity": "epic"
+    },
+    {
+      "id": "meme_e29",
+      "url": "data/memes/meme_e29.jpg",
+      "rarity": "epic"
+    },
+    {
+      "id": "meme_e30",
+      "url": "data/memes/meme_e30.jpg",
+      "rarity": "epic"
+    },
+    {
       "id": "meme_l5",
       "url": "data/memes/meme_l5.jpg",
       "rarity": "legendary"
@@ -285,6 +350,16 @@
     {
       "id": "meme_l6",
       "url": "data/memes/meme_l6.jpg",
+      "rarity": "legendary"
+    }
+    {
+      "id": "meme_l14",
+      "url": "data/memes/meme_l14.jpg",
+      "rarity": "legendary"
+    }
+    {
+      "id": "meme_l15",
+      "url": "data/memes/meme_l15.jpg",
       "rarity": "legendary"
     }
   ],
