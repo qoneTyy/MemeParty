@@ -16,9 +16,9 @@ const client = new Client()
 const account = new Account(client);
 const databases = new Databases(client);
 
-let ASSETS = { situations: [], base_memes: [], unlockable_memes: [], card_backs: [] };
+let ASSETS = { situations: new Array(), base_memes: new Array(), unlockable_memes: new Array(), card_backs: new Array() };
 let PROFILE = null;
-let INVENTORY = [];
+let INVENTORY = new Array();
 let invSubtab = "meme";
 let isRegisterMode = false;
 
@@ -206,10 +206,10 @@ async function loadUserData() {
   const prof = await databases.getDocument(DB_ID, COL_PROFILES, user.$id);
   const invRes = await databases.listDocuments(DB_ID, COL_INVENTORY, [
     Query.equal("user_id", user.$id),
-    Query.limit(500)
+    Query.limit(100)
   ]);
   PROFILE = prof;
-  INVENTORY = invRes.documents || [];
+  INVENTORY = invRes.documents || new Array();
   document.getElementById("hud-username").textContent = PROFILE.username;
   document.getElementById("hud-coins").textContent = PROFILE.coins;
   document.getElementById("hud-gems").textContent = PROFILE.gems;
@@ -477,9 +477,10 @@ async function pullRoomEvents() {
   try {
     const res = await databases.listDocuments(DB_ID, COL_EVENTS, [
       Query.equal("room_code", currentRoomCode),
-      Query.limit(500)
+      Query.orderDesc("$createdAt"),
+      Query.limit(100)
     ]);
-    const docs = res.documents || new Array();
+    const docs = (res.documents || new Array()).reverse();
     for (const doc of docs) processRoomDocument(doc);
 
     if (isHost && phase === "SUBMIT" && curRound > 0) {
@@ -502,7 +503,7 @@ function startRoomSync() {
   roomSyncTimer = setInterval(() => {
     if (!currentRoomCode) { stopRoomSync(); return; }
     pullRoomEvents();
-  }, 1500);
+  }, 1200);
 }
 
 function joinRealtimeChannel(code, asHost, onConnected) {
