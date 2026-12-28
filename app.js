@@ -515,7 +515,8 @@ function joinRealtimeChannel(code, asHost, onConnected) {
 
   try {
     const channelName = `databases.${DB_ID}.collections.${COL_EVENTS}.documents`;
-    unsubscribeRoom = client.subscribe(channelName, response => {
+    unsubscribeRoom = client.subscribe(channelName, response => { ... });
+
       if (!response.events.some(e => e.endsWith(".create"))) return;
       const doc = response.payload;
       if (doc.room_code !== currentRoomCode) return;
